@@ -15,3 +15,11 @@ This is a modified version of Rattle, maintained by the Open Rattle contributors
 (https://github.com/openrattleorg/rattle). It is not affiliated with or endorsed
 by Anthropic PBC. The original files it changes are listed, with the reasons, in
 FORK-CHANGES.yaml; the details are in this repository's Git history.
+
+LelandJin/rattle
+This fork (https://github.com/LelandJin/rattle) is based on Open Rattle and
+Anthropic's Rattle. Original modifications and additions in this fork are
+licensed under the MIT + NO CLAUDE License (MITNC-1.0, see LICENSE), which
+excludes Anthropic, PBC and its Affiliates. Upstream code retains its original
+Apache License 2.0 (see LICENSE-APACHE) and attribution notices above. This
+fork is not affiliated with or endorsed by Anthropic PBC or Open Rattle.

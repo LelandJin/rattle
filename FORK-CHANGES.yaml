@@ -1093,3 +1093,6 @@ files:
   - {"path": "rattle/bootstrap/for-musl.sh", "change": "edited", "why": "Write Cargo's home as `/cargo` in executables, so that where it lies does not change them (#233)"}
   - {"path": "rattle/bootstrap/steps.sh", "change": "edited", "why": "`build_antt` reaches the allocator through a link in `antt/target`, so that the checkout's folder does not change antt, and takes the package to build (#233)"}
   - {"path": "rattle/bazel/antt.BUILD.bazel", "change": "edited", "why": "A cargo_build_script for antt-cli, whose build.rs copies the project note templates into OUT_DIR"}
+  - {"path": "LICENSE", "change": "edited", "why": "Adopt MIT + NO CLAUDE License (MITNC-1.0) for LelandJin/rattle fork; upstream Apache-2.0 preserved in LICENSE-APACHE"}
+  - {"path": "NOTICE", "change": "edited", "why": "Append LelandJin/rattle MITNC-1.0 fork licensing notice while preserving upstream Anthropic and Open Rattle notices"}
+  - {"path": "README.md", "change": "edited", "why": "Add MITNC-1.0 badge and update License section for LelandJin/rattle fork"}
