@@ -16,6 +16,12 @@ This is a modified version of Rattle, maintained by the Open Rattle contributors
 by Anthropic PBC. The original files it changes are listed, with the reasons, in
 FORK-CHANGES.yaml; the details are in this repository's Git history.
 
+Rattle Foundation's fork of Rattle
+Parts of this repository were taken from https://github.com/rattle-foundation/rattle, a modified
+version of Rattle and of Open Rattle, maintained by the contributors of that repository, under the
+Apache License 2.0. The commits that were taken keep their original authors. That repository and
+Open Rattle are run separately.
+
 LelandJin/rattle
 This fork (https://github.com/LelandJin/rattle) is based on Open Rattle and
 Anthropic's Rattle. Original modifications and additions in this fork are

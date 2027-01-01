@@ -3,7 +3,7 @@
 //! loopback sockets, against `server` and against a hand-written peer.
 
 use crate::request::Request;
-use crate::response::{chunk_error, chunk_limits, framing, parse_head, Framing, Head, Parsed};
+use crate::response::{chunk_error, chunk_limits, framing, parse_head, parse_more, Framing, Head, Parsed};
 use http::chunked::Decoder;
 use crate::url::Url;
 use crate::{open, receive, resolve, send, unless_ended, Error, Options, Response, Within, MAX_INTERIM, WRITE_SLICE};
@@ -62,6 +62,69 @@ fn only_tls_and_this_machine_are_private() {
     }
     for open in ["http://example.org/", "http://localhost.example.org/", "http://127.0.0.1.example.org/", "http://notlocalhost/", "http://192.168.0.1/", "http://0.0.0.0/", "http://[::]/", "http://[::ffff:192.0.2.1]/"] {
         assert!(!url(open).is_private(), "{open}");
+    }
+}
+
+/// The examples of RFC 3986 section 5.4 that stay `http`, fragments dropped.
+#[test]
+fn a_reference_is_read_at_a_url_as_rfc_3986_says() {
+    let base = url("http://a/b/c/d;p?q");
+    let cases = [
+        ("g", "http://a/b/c/g"),
+        ("./g", "http://a/b/c/g"),
+        ("g/", "http://a/b/c/g/"),
+        ("/g", "http://a/g"),
+        ("//g", "http://g/"),
+        ("?y", "http://a/b/c/d;p?y"),
+        ("g?y", "http://a/b/c/g?y"),
+        ("#s", "http://a/b/c/d;p?q"),
+        ("g?y#s", "http://a/b/c/g?y"),
+        (";x", "http://a/b/c/;x"),
+        ("", "http://a/b/c/d;p?q"),
+        (".", "http://a/b/c/"),
+        ("./", "http://a/b/c/"),
+        ("..", "http://a/b/"),
+        ("../g", "http://a/b/g"),
+        ("../..", "http://a/"),
+        ("../../g", "http://a/g"),
+        ("../../../../g", "http://a/g"),
+        ("/./g", "http://a/g"),
+        ("/../g", "http://a/g"),
+        ("g.", "http://a/b/c/g."),
+        ("..g", "http://a/b/c/..g"),
+        ("./../g", "http://a/b/g"),
+        ("./g/.", "http://a/b/c/g/"),
+        ("g/../h", "http://a/b/c/h"),
+        ("g;x=1/../y", "http://a/b/c/y"),
+        ("g?y/../x", "http://a/b/c/g?y/../x"),
+        ("g#s/../x", "http://a/b/c/g"),
+        ("g//h", "http://a/b/c/g//h"),
+    ];
+    for (reference, text) in cases {
+        let joined = base.join(reference).unwrap_or_else(|e| panic!("{reference:?} gave {e:?}"));
+        assert_eq!(joined.to_string(), text, "{reference:?}");
+        assert_eq!(Url::parse(text), Ok(joined), "{reference:?}");
+    }
+}
+
+#[test]
+fn a_reference_keeps_what_it_does_not_name_and_obeys_the_rules_of_a_url() {
+    let base = url("https://[::1]:8443/a/b");
+    let cases = [
+        ("c", "https://[::1]:8443/a/c"),
+        ("/x:y", "https://[::1]:8443/x:y"),
+        ("./x:y", "https://[::1]:8443/a/x:y"),
+        ("//other:9/p", "https://other:9/p"),
+        ("//other", "https://other/"),
+        ("HTTP://other/x/../y", "http://other/y"),
+    ];
+    for (reference, text) in cases {
+        let joined = base.join(reference).unwrap_or_else(|e| panic!("{reference:?} gave {e:?}"));
+        assert_eq!(joined.to_string(), text, "{reference:?}");
+    }
+    let refused = ["ftp://other/", "mailto:a@b", "http:g", "//user@other/", "///p", "a b", "/a\r\nb", "?\u{e9}", "//ho st/"];
+    for reference in refused {
+        assert!(matches!(base.join(reference), Err(Error::BadUrl(_))), "{reference:?} gave {:?}", base.join(reference));
     }
 }
 
@@ -230,6 +293,22 @@ fn every_prefix_of_a_head_is_incomplete_never_refused() {
     for cut in 0..input.len() {
         assert_eq!(parse_head(&input.as_bytes()[..cut], &options()), Ok(Parsed::Incomplete), "cut at {cut}");
     }
+}
+
+#[test]
+fn the_search_for_a_blank_line_resumes_and_starts_over_after_an_interim_answer() {
+    let first = b"HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n";
+    let next = b"HTTP/1.1 200 OK\r\n\r\nbody";
+    let mut seen = 0;
+    for cut in 0..first.len() {
+        assert_eq!(parse_more(&first[..cut], &options(), &mut seen), Ok(Parsed::Incomplete));
+        assert_eq!(seen, cut);
+    }
+    let Ok(Parsed::Done(head, used)) = parse_more(first, &options(), &mut seen) else { panic!() };
+    assert_eq!((head.status, used), (103, first.len()));
+    assert_eq!(seen, 0);
+    let Ok(Parsed::Done(head, used)) = parse_more(next, &options(), &mut seen) else { panic!() };
+    assert_eq!((head.status, &next[used..]), (200, &b"body"[..]));
 }
 
 #[test]
@@ -980,4 +1059,5 @@ mod cookie;
 mod public_suffix;
 mod websocket;
 mod pool;
+mod proxy;
 mod pooled_tls;

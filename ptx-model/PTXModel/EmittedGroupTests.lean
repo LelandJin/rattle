@@ -2,6 +2,9 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
+import PTXModel.EmittedBlockSums
+meta import PTXModel.EmittedBlockSums
+
 import PTXModel.EmittedGroup
 meta import PTXModel.EmittedGroup
 
@@ -202,7 +205,7 @@ private def reduce (text entry : String) (nothing : UInt32) (join : UInt32 → U
   | 0, _ => throw "too many launches"
   | launches + 1, values => do
     let threads := 2 ^ k
-    let blocks := max 1 ((values.size + threads - 1) / threads)
+    let blocks := reductionBlocks threads values.size
     let result ← run text entry
       { blocks, threads, shared := 4 * threads, turn := turn.1, backwards := turn.2
         args := #[.u64 4096, .u64 65536, .u32 (UInt32.ofNat values.size)]
@@ -210,7 +213,8 @@ private def reduce (text entry : String) (nothing : UInt32) (join : UInt32 → U
     let full := values ++ Array.replicate (blocks * threads - values.size) nothing
     let expected := (Array.range blocks).map fun b => halve join k (full.extract (b * threads) ((b + 1) * threads))
     unless result.buffers == #[values, expected] do throw "a wrong result"
-    if blocks == 1 then return expected[0]! else reduce text entry nothing join k turn launches expected
+    let next := result.buffers[1]!
+    if blocks == 1 then return next[0]! else reduce text entry nothing join k turn launches next
 
 private def gives (result : Except String UInt32) (bits : UInt32) : Bool :=
   match result with
@@ -220,14 +224,14 @@ private def gives (result : Except String UInt32) (bits : UInt32) : Bool :=
 private def f32 (op : Float32 → Float32 → Float32) (a b : UInt32) : UInt32 :=
   (op (.ofBits a) (.ofBits b)).toBits
 
-/-- The least float, or a NaN if one of the two is one. The bits of the chosen one stay as they are. -/
+/-- The least float, taking the right operand if it is a NaN and keeping the selected bits. -/
 private def leastF32 (a b : UInt32) : UInt32 :=
   let (x, y) := (Float32.ofBits a, Float32.ofBits b)
-  if x.isNaN then a else if y.isNaN || y < x then b else a
+  if y.isNaN || y < x then b else a
 
 private def greatestF32 (a b : UInt32) : UInt32 :=
   let (x, y) := (Float32.ofBits a, Float32.ofBits b)
-  if x.isNaN then a else if y.isNaN || x < y then b else a
+  if y.isNaN || x < y then b else a
 
 /-- Floats of many sizes and both signs, none of them a NaN or infinite. -/
 private def floats (count : Nat) : Array UInt32 :=
@@ -276,6 +280,16 @@ private def greatestOf (values : Array UInt32) (turn : Nat × Bool := (1, false)
 #guard (List.range 17).all fun at_ =>
   let values := (floats 17).set! at_ 0xFFC12345
   gives (leastOf values) 0xFFC12345 && gives (greatestOf values) 0xFFC12345
+-- In a pair of NaNs the right operand wins. A signaling NaN keeps its bits in either position.
+#guard turns.all fun turn =>
+  [(#[0xFFC12345, 0x7FC54321], (0x7FC54321 : UInt32)), (#[0x7FC54321, 0xFFC12345], 0xFFC12345),
+    (#[0x7F800001, 0x3F800000], 0x7F800001), (#[0x3F800000, 0x7F800001], 0x7F800001)].all fun (values, bits) =>
+      gives (leastOf values turn) bits && gives (greatestOf values turn) bits
+-- The comparisons preserve subnormals, and equal signed zeros keep the first operand's bits.
+#guard turns.all fun turn =>
+  gives (leastOf #[2, 1] turn) 1 && gives (greatestOf #[0x80000002, 0x80000001] turn) 0x80000001 &&
+  gives (leastOf #[0x80000000, 0] turn) 0x80000000 && gives (greatestOf #[0x80000000, 0] turn) 0x80000000 &&
+  gives (leastOf #[0, 0x80000000] turn) 0 && gives (greatestOf #[0, 0x80000000] turn) 0
 #guard gives (leastOf #[0x3F800000, 0xFF800000, 0x7F800000]) 0xFF800000 &&
   gives (greatestOf #[0x3F800000, 0xFF800000, 0x7F800000]) 0x7F800000
 

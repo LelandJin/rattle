@@ -12,6 +12,7 @@ Environment: GH_REPO (owner/name), AUTOMERGE (`on` to act), DRY_RUN (`true`
 to only report), GITHUB_STEP_SUMMARY (optional).
 """
 import datetime as dt
+import functools
 import json
 import os
 import subprocess
@@ -205,11 +206,12 @@ def head_checks(sha):
 
 def main_red():
     """True unless the newest finished run of antt.yml on main with a verdict passed ci-ok."""
+    jobs_of = functools.cache(lambda run_id: (gh(
+        f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100") or {}).get("jobs", []))
     runs = G.main_runs(lambda page: (gh(
         f"repos/{REPO}/actions/workflows/antt.yml/runs?branch=main&status=completed"
-        f"&per_page=100&page={page}") or {}).get("workflow_runs", []), REPO)
-    return G.main_red(runs, REPO,
-                      lambda run_id: (gh(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100") or {}).get("jobs", []))
+        f"&per_page=100&page={page}") or {}).get("workflow_runs", []), REPO, jobs_of)
+    return G.main_red(runs, REPO, jobs_of)
 
 
 class SearchIncomplete(Exception):
@@ -460,11 +462,17 @@ def boxes():
                 say(number, "Thanks for this PR! CI has not started and the PR can't merge yet.\n\n" + why[number],
                     mark=BOX_MARK)
         # Editing the description starts trusted-base by itself, and the pump
-        # starts the tests once a slot is free (ci_slots.py).
+        # starts the tests once a slot is free (ci_slots.py). It starts the
+        # others too, minutes after the edit; this pass may come hours later,
+        # but its list of failed runs goes back further.
         if why[number] is None and run["name"] not in ("trusted-base", "antt"):
             log(f"boxes: #{number} run {run['id']} ({run['name']}) started again")
             if acting():
-                gh(f"repos/{REPO}/actions/runs/{run['id']}/rerun-failed-jobs", "-X", "POST")
+                try:
+                    gh(f"repos/{REPO}/actions/runs/{run['id']}/rerun-failed-jobs", "-X", "POST")
+                except subprocess.CalledProcessError as e:  # the pump or a person was first
+                    why_not = " ".join((e.stderr or e.stdout or str(e)).split())[:300]
+                    log(f"boxes: #{number} run {run['id']} refused by GitHub: {why_not}")
     log(f"boxes: {len(why)} PR(s) had runs that waited")
     return 0
 
