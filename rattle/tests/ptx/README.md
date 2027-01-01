@@ -8,6 +8,7 @@
 | `run.py` | Each operation, for edge cases and random numbers (`kernels/`, `operations/`) | The same functions on the CPU, or Python |
 | `programs.py` | Whole programs: SHA-256, the game of life, a bitonic sort, prefix sums and a matrix product (`programs/`) | Python |
 | `random_kernels.py` | Random kernels, which mix loops, branches, casts, calls, arrays and structs | The same functions on the CPU, compiled with `--baseline`, which skips the MIR optimizer |
+| `narrow.rt` | FP16 and BF16 conversions, arithmetic, comparisons, and native ops on `sm_80` or newer (`kernels/narrow.rt`) | Exact CPU reference (`f16`/`bf16` + exact FMA) |
 | `driver_faults.py` | Two kernels that NVIDIA's own compiler gets wrong (`driver/`) | The right result |
 
 ## Find a kernel in Nsight Systems and CUDA-GDB
