@@ -25,9 +25,9 @@ told; `emit_ptx` writes it only where control cannot get to.
 
 A float kernel asks for subnormal numbers, infinities, NaN and the sign of zero to be kept
 (`DenormPreserve`, `SignedZeroInfNanPreserve`). `run_kernel` says `Unavailable` on a device that cannot promise
-it, unless `allow_unpromised_floats` was called. Both the RTX 5070 and RTX 5090 (as well as Mesa `llvmpipe`) report
-`shaderSignedZeroInfNanPreserveFloat32 = 1` and `shaderDenormPreserveFloat32 = 0`; on the NVIDIA cards, two subnormals
-added give 0, not their sum. The `vector_add` and `saxpy` of `src/testdata/device.ptx` have been run on:
+it, unless `allow_unpromised_floats` was called. The RTX 5090 and Mesa `llvmpipe` report
+`shaderSignedZeroInfNanPreserveFloat32 = 1` and `shaderDenormPreserveFloat32 = 0` (the RTX 5070 also cannot promise
+subnormals); on the NVIDIA cards, two subnormals added give 0, not their sum. The `vector_add` and `saxpy` of `src/testdata/device.ptx` have been run on:
 
 - NVIDIA GeForce RTX 5070 (Windows): same bits as the CPU for non-subnormal numbers after `allow_unpromised_floats`.
 - NVIDIA GeForce RTX 5090 (Windows 11 x86-64, driver 621.47, Vulkan 1.4.357): `n = 1000` with tail guard intact,
@@ -61,15 +61,12 @@ stack/test.sh vulkan
 ```
 
 On Windows (`stack/test.ps1` does not exist and `rattle.exe build` does not take `--tests`),
-build and run the example binary directly with the packaged Windows compiler (replace `<rattle-windows>`
-with the unpacked `windows-compiler` directory):
+first prepare `lib\NAME.{rti,rtc,rto}` from the packaged `std\NAME.{interface,codegen-interface,object}` files as shown in
+[`rattle/docs/windows.md`](../../rattle/docs/windows.md#build-and-run-a-first-program), then build and run the example binary:
 
 ```powershell
-$Names = @('core', 'os', 'access', 'heap', 'global', 'alloc', 'std')
-$Libs = $Names -join ','
-$Built = @($Names | ForEach-Object { "$_=<rattle-windows>\lib\$_.rti" })
-& '<rattle-windows>\rattle.exe' build --unproved --baseline --target x86_64-windows `
-  --library-crates $Libs --crate-name vulkan_main --output vulkan_main.exe `
-  @Built "vulkan=stack\vulkan\src\lib.rt,$Libs" "vulkan_main=stack\vulkan\src\main.rt,vulkan,$Libs"
+& .\rattle.exe build --unproved --baseline --target x86_64-windows `
+  --library-crates $libraries --crate-name vulkan_main --output vulkan_main.exe `
+  @built "vulkan=stack\vulkan\src\lib.rt,$libraries" "vulkan_main=stack\vulkan\src\main.rt,vulkan,$libraries"
 .\vulkan_main.exe
 ```
