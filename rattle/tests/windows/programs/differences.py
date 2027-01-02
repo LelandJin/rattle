@@ -34,7 +34,7 @@ KNOWN = {
         "category": "by design",
         "why": ("raw `setsockopt` of options that Windows has no counterpart of (`reuseport`, `quickack`, "
                 "`user_timeout`, `rto_max_ms`, `rto_min_us`): ENOPROTOOPT (-92), see os/windows/net/options.rt; "
-                "defaults also differ (`keepintvl` 1, `keepcnt` 10, `unicast_hops` 128, `sndbuf`/`rcvbuf` 0, `v6only` 1)"),
+                "defaults also differ (`keepintvl` 1, `keepcnt` 10, `unicast_hops` 128, `v6only` 1), and a buffer of 0 stays 0 (`sndbuf`/`rcvbuf` 0)"),
         "status": 0,
         "output": (
             b"(0, 8, 0)\n"
@@ -53,9 +53,10 @@ KNOWN = {
         ),
     },
     "programs_linux_tcp__tcp": {
-        "category": "by design",
+        "category": "by design, and missing",
         "why": ("raw `tcp_info`, `user_timeout`, `quickack`, `rto_max_ms`, `rto_min_us`: ENOPROTOOPT (-92), "
-                "see os/windows/net/options.rt; `prctl` thread names answer ENOSYS (-38), and `TIOCOUTQ` reports no queued bytes"),
+                "see os/windows/net/options.rt (by design); `ioctl_tiocoutq` in os/linux.windows.rt and both `prctl` calls "
+                "still answer ENOSYS (-38, missing), and `has_queued_bytes` turns that -38 into `WouldBlock false`"),
         "status": 0,
         "output": (
             b"(-92, 0) -92 (-92, 0)\n"

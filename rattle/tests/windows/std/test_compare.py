@@ -125,6 +125,19 @@ class Compare(unittest.TestCase):
                 b'closed: Err(Os { code: 32, kind: BrokenPipe, message: "Broken pipe" })\n'
             ),
         }
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("differences", DIFFERENCES)
+        diffs_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(diffs_mod)
+        options_win = diffs_mod.KNOWN["programs_linux_options__options"]["output"]
+        tcp_win = diffs_mod.KNOWN["programs_linux_tcp__tcp"]["output"]
+        self.assertIn(b"(-92, 128, 0) -92 (-92, 128, 0)\n", options_win)
+        self.assertIn(b"(0, 4, 0) (0, 4, 0)\n", options_win)
+        self.assertIn(b"-92 state 0, received 0, whole false\n", tcp_win)
+        self.assertIn(b"WouldBlock false\n", tcp_win)
+        self.assertIn(b"-38 -38 false\n", tcp_win)
+        self.assertEqual(diffs_mod.KNOWN["programs_linux_tcp__tcp"]["category"], "by design, and missing")
+
         vectored_win = (
             b"a pipe gave 2: [[], [97, 98], [0, 0]]\n"
             b"a file gave 2: [[], [99, 100], [0, 0]]\n"
@@ -132,16 +145,20 @@ class Compare(unittest.TestCase):
         sockets_win = b"pair: true\nclosed: Ok(1)\n"
         run = self.run_compare(
             [
+                dict(key="programs_linux_options__options", folder=".", name="options", status=0, output=None),
+                dict(key="programs_linux_tcp__tcp", folder=".", name="tcp", status=0, output=None),
                 dict(key="library_io__vectored", folder=".", name="vectored", status=132, output="vectored.stdout"),
                 dict(key="library_net__sockets", folder=".", name="sockets", status=0, output="sockets.output"),
             ],
-            encode_result("library_io__vectored", -1073741795, vectored_win)
+            encode_result("programs_linux_options__options", 0, options_win)
+            + encode_result("programs_linux_tcp__tcp", 0, tcp_win)
+            + encode_result("library_io__vectored", -1073741795, vectored_win)
             + encode_result("library_net__sockets", 0, sockets_win),
             diffs_path=DIFFERENCES,
             expected_files=expected,
         )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertIn("2 known to fail, 0 not as they should be", run.stdout)
+        self.assertIn("4 known to fail, 0 not as they should be", run.stdout)
 
         # Altered output, wrong exit status, or unexpected crash must fail on structured entries.
         for label, entry, result in (
